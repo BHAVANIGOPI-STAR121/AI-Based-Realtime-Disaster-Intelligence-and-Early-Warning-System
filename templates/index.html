@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>India Disaster Early Warning</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🛡️</span>
+      <div>
+        <h1>India Disaster Early Warning</h1>
+        <p>Live risk for 20 hazard types, refreshed automatically</p>
+      </div>
+    </div>
+    <div class="status-area">
+      <span class="live" id="liveState"><span class="dot"></span><span id="liveText">Connecting…</span></span>
+      <span class="muted">Updated <b id="updatedAgo">—</b></span>
+      <button class="btn" id="refreshBtn">Refresh</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab on" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="map">Map</button>
+    <button class="tab" data-tab="city">My City</button>
+    <button class="tab" data-tab="alerts">Alerts <span class="pill" id="tabAlertCount">0</span></button>
+    <button class="tab" data-tab="quakes">Earthquakes</button>
+    <button class="tab" data-tab="news">News</button>
+    <button class="tab" data-tab="data">Data &amp; AI</button>
+  </nav>
+</header>
+
+<main>
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>Collecting live data from weather, earthquake, flood and news services…<br><small>This takes about 30 seconds on first start.</small></p>
+  </div>
+
+  <!-- ===================== OVERVIEW ===================== -->
+  <section class="view on" id="view-overview">
+    <div class="hero card" id="hero"></div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <h2>Needs attention now</h2>
+          <button class="link" data-goto="alerts">See all alerts →</button>
+        </div>
+        <div id="topAlerts" class="alert-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Hazards right now</h2></div>
+        <div id="activeHazards" class="hazard-list"></div>
+        <p class="all-clear" id="clearHazards"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MAP ===================== -->
+  <section class="view" id="view-map">
+    <div class="card">
+      <div class="card-head">
+        <h2>Risk map</h2>
+        <label class="field">Show
+          <select id="hazardSelect"><option value="composite">Worst hazard (all types)</option></select>
+        </label>
+      </div>
+      <div id="map"></div>
+      <div class="legend">
+        <span class="lv red">Warning</span><span class="lv orange">Alert</span>
+        <span class="lv yellow">Watch</span><span class="lv green">Normal</span>
+        <span class="legend-note">Circles = cities · ○ outlined = earthquakes · ◆ = river stations. Click any marker for details.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CITY ===================== -->
+  <section class="view" id="view-city">
+    <div class="card">
+      <div class="card-head">
+        <h2>My City</h2>
+        <label class="field">City
+          <select id="locationSelect"></select>
+        </label>
+      </div>
+      <div id="cityNow" class="city-now"></div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h2>Risks in the next 5 days</h2>
+        <div id="cityRisks" class="risk-list"></div>
+      </div>
+      <div class="card">
+        <h2>7-day forecast</h2>
+        <div class="chart-box">
+          <div class="chart-title">Temperature (°C) <span class="key"><i class="k-max"></i>Max <i class="k-min"></i>Min</span></div>
+          <canvas id="tempChart"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">Rainfall (mm)</div>
+          <canvas id="rainChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ALERTS ===================== -->
+  <section class="view" id="view-alerts">
+    <div class="card">
+      <div class="card-head">
+        <h2>All active alerts</h2>
+        <div class="seg" id="alertFilter">
+          <button data-f="all" class="on">All</button>
+          <button data-f="red">Warnings</button>
+          <button data-f="orange">Alerts</button>
+          <button data-f="official">Official (IMD / NDMA)</button>
+        </div>
+      </div>
+      <div id="alertList" class="alert-list"></div>
+    </div>
+  </section>
+
+  <!-- ===================== EARTHQUAKES ===================== -->
+  <section class="view" id="view-quakes">
+    <div class="banner" id="tsunamiBanner"></div>
+    <div class="card">
+      <div class="card-head"><h2>Earthquakes near India <small>last 7 days, magnitude 2.5+</small></h2></div>
+      <div class="table-wrap">
+        <table class="table" id="quakeTable">
+          <thead><tr><th>When</th><th>Magnitude</th><th>Where</th><th>Nearest city</th><th>Depth</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== NEWS ===================== -->
+  <section class="view" id="view-news">
+    <div class="two-col wide-left">
+      <div class="card">
+        <div class="card-head">
+          <h2>Disaster news</h2>
+          <input id="newsSearch" type="search" placeholder="Search news">
+        </div>
+        <div class="chips" id="newsChips"></div>
+        <div class="news-list" id="newsList"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Official warnings</h2><small class="muted">IMD · CWC · INCOIS via NDMA</small></div>
+        <div class="official-list" id="officialList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== DATA & AI ===================== -->
+  <section class="view" id="view-data">
+    <div class="card">
+      <h2>AI situation summary</h2>
+      <div class="briefing" id="briefing"></div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h2>Unusual weather ahead <small>AI anomaly detection</small></h2>
+        <p class="muted small">Days that break each city's usual pattern from the last 3 months.</p>
+        <div id="anomalyList" class="simple-list"></div>
+      </div>
+      <div class="card">
+        <h2>River levels <small>flood forecast</small></h2>
+        <div class="table-wrap">
+          <table class="table" id="riverTable">
+            <thead><tr><th>River</th><th>Flow vs normal</th><th>Trend</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h2>Sea conditions <small>highest waves, next 5 days</small></h2>
+        <div id="marineList" class="simple-list"></div>
+      </div>
+      <div class="card">
+        <h2>Global disaster events nearby <small>GDACS · NASA</small></h2>
+        <div id="eventList" class="simple-list"></div>
+        <h2 class="mt">Data sources</h2>
+        <div id="sources" class="sources"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>This is a decision-support tool. Risk scores come from models and are not official warnings. Always follow IMD, NDMA and your district administration.
+      <b>Emergency: 112</b> · NDMA helpline: <b>1078</b></p>
+    <p class="muted">Data: Open-Meteo, USGS, GDACS, NASA EONET/FIRMS, NDMA SACHET, Google News. Map © OpenStreetMap contributors.</p>
+  </footer>
+</main>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
